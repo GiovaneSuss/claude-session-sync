@@ -1,12 +1,12 @@
 #!/bin/bash
-# validate.sh — confere a estrutura das pastas de sessões do Claude desktop (Code tab).
-# SÓ LÊ. Nunca altera nada.
+# validate.sh: checks the structure of the Claude desktop (Code tab) session folders.
+# READ-ONLY. Never changes anything.
 #
-#   claude-code-sessions/<conta-uuid>/<org-uuid>/local_*.json
+#   claude-code-sessions/<account-uuid>/<org-uuid>/local_*.json
 #
-# Saída: uma linha "OK: ..." (exit 0) ou "ERRO: ..." (exit 1).
+# Output: one line, "OK: ..." (exit 0) or "ERROR: ..." (exit 1).
 #
-# Uso: validate.sh [--root DIR]
+# Usage: validate.sh [--root DIR]
 set -euo pipefail
 
 ROOT="${CSS_ROOT:-$HOME/Library/Application Support/Claude/claude-code-sessions}"
@@ -16,7 +16,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --root) ROOT="$2"; shift 2 ;;
     -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
-    *) echo "ERRO: argumento desconhecido: $1"; exit 2 ;;
+    *) echo "ERROR: unknown argument: $1"; exit 2 ;;
   esac
 done
 
@@ -27,11 +27,11 @@ root, projects = sys.argv[1], sys.argv[2]
 UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 
 def fail(msg):
-    print("ERRO: " + msg)
+    print("ERROR: " + msg)
     sys.exit(1)
 
 def load(path):
-    # O app grava esses arquivos o tempo todo: tenta de novo antes de declarar erro.
+    # The app rewrites these files constantly: retry before calling it an error.
     err = None
     for _ in range(3):
         try:
@@ -43,7 +43,7 @@ def load(path):
     raise err
 
 if not os.path.isdir(root):
-    fail("pasta não encontrada: " + root)
+    fail("folder not found: " + root)
 
 accounts, folders = [], []
 for acc in sorted(os.listdir(root)):
@@ -51,18 +51,18 @@ for acc in sorted(os.listdir(root)):
         continue
     p = os.path.join(root, acc)
     if not os.path.isdir(p) or not UUID.match(acc):
-        fail("entrada inesperada na raiz (formato do app mudou?): " + acc)
+        fail("unexpected entry at the root (did the app's format change?): " + acc)
     accounts.append(acc)
     for org in sorted(os.listdir(p)):
         if org.startswith('.'):
             continue
         q = os.path.join(p, org)
         if not os.path.isdir(q) or not UUID.match(org):
-            fail("entrada inesperada em %s (formato do app mudou?): %s" % (acc[:8], org))
+            fail("unexpected entry in %s (did the app's format change?): %s" % (acc[:8], org))
         folders.append(q)
 
 if not accounts:
-    fail("nenhuma conta encontrada em " + root)
+    fail("no accounts found in " + root)
 
 per_folder, all_ids, clis = {}, set(), set()
 nfiles = 0
@@ -75,14 +75,14 @@ for q in folders:
         try:
             d = load(os.path.join(q, name))
         except Exception as e:
-            fail("JSON ilegível: %s (%s)" % (rel, e))
+            fail("unreadable JSON: %s (%s)" % (rel, e))
         if not isinstance(d, dict):
-            fail("JSON não é um objeto: " + rel)
+            fail("JSON is not an object: " + rel)
         if d.get('sessionId') != name[:-5]:
-            fail("sessionId não bate com o nome do arquivo: " + rel)
+            fail("sessionId does not match the file name: " + rel)
         ts = d.get('lastActivityAt', d.get('createdAt'))
         if not isinstance(ts, (int, float)) or isinstance(ts, bool):
-            fail("sem lastActivityAt/createdAt numérico: " + rel)
+            fail("no numeric lastActivityAt/createdAt: " + rel)
         cli = d.get('cliSessionId')
         if isinstance(cli, str) and cli:
             clis.add(cli)
@@ -92,7 +92,7 @@ for q in folders:
     all_ids |= ids
 
 if not all_ids:
-    fail("nenhuma sessão encontrada")
+    fail("no sessions found")
 
 transcripts = set()
 if os.path.isdir(projects):
@@ -105,8 +105,8 @@ if os.path.isdir(projects):
 no_transcript = len(clis - transcripts)
 
 missing = sum(len(all_ids - ids) for ids in per_folder.values())
-sync = "todas as pastas com todas as sessões" if missing == 0 else "%d arquivos faltando entre as pastas" % missing
+sync = "every folder has every session" if missing == 0 else "%d files missing across folders" % missing
 
-print("OK: %d contas, %d pastas, %d sessões únicas, %d arquivos; %s; %d sem transcript"
+print("OK: %d accounts, %d folders, %d unique sessions, %d files; %s; %d without transcript"
       % (len(accounts), len(folders), len(all_ids), nfiles, sync, no_transcript))
 PY
