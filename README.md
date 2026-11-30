@@ -21,6 +21,24 @@ claude plugin install session-sync@session-sync
 
 Then, in a session: `/sync-sessions`.
 
+## Update
+
+Updating takes two steps: the first refreshes the marketplace (the catalog), the second updates the installed plugin. The first one alone leaves the plugin on the old version.
+
+```bash
+claude plugin marketplace update session-sync
+```
+
+```bash
+claude plugin update session-sync@session-sync
+```
+
+Then restart the Claude app (Cmd+Q and open it again); `/reload-skills` is not enough.
+
+If you also keep a standalone copy of the skill in `~/.claude/skills/sync-sessions`, delete it: it has the same name, so `/sync-sessions` keeps opening that copy instead of the plugin's. The plugin's version is always reachable as `/session-sync:sync-sessions`.
+
+## Development
+
 For development, point the marketplace at a local clone instead: `claude plugin marketplace add <clone folder>`.
 
 You can also run the scripts directly, from inside the clone:
