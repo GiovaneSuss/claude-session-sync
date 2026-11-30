@@ -162,72 +162,52 @@ def clip(s, n=60):
     return s if len(s) <= n else s[:n - 1] + '…'
 
 
-def short_folder(t):
-    acc, org = t.split('/')
-    return '%s/%s' % (acc[:8], org[:8])
+def project_of(d):
+    """The project folder a session belongs to, as the user knows it (~/Projects/...)."""
+    p = d.get('originCwd') or d.get('cwd') or ''
+    if not isinstance(p, str) or not p:
+        return '(no folder)'
+    if '/Library/Application Support/Claude/scratch-workspaces/' in p:
+        return '(Claude scratch workspace)'
+    home = os.path.expanduser('~')
+    return '~' + p[len(home):] if p == home or p.startswith(home + '/') else p
 
 
-def counts(entries, scope):
-    folders = {e['target'] for e in entries}
-    return '%s (%s) into %s of %s (out of %s)' % (
+def counts(entries, n_accounts):
+    return '%s (%s); %s now in sync' % (
         plural(len({e['name'] for e in entries}), 'session'), plural(len(entries), 'file'),
-        plural(len(folders), 'folder'), plural(len({t.split('/')[0] for t in folders}), 'account'), scope)
+        plural(n_accounts, 'account'))
 
 
 def report(applied):
-    """Detailed lines for the synced files: accounts, folders, sessions (each capped at LIMIT)."""
+    """Tree of what was synced: project folder > session > files (each list capped at LIMIT)."""
     if not applied:
         return ''
-    titles, by_folder, by_session = {}, {}, {}
+    titles, projects, files = {}, {}, {}
     for e in applied:
-        titles[e['name']] = clip(e.get('title') or e['name'][:-5])
-        by_folder.setdefault(e['target'], []).append(e['name'])
-        by_session[e['name']] = by_session.get(e['name'], 0) + 1
-    seen = {}
-    for t in titles.values():
-        seen[t] = seen.get(t, 0) + 1
-    for n, t in list(titles.items()):                    # same title twice: add a short id
-        if seen[t] > 1:
-            titles[n] = '%s (%s)' % (t, n[6:14])
-    accounts = sorted({t.split('/')[0] for t in by_folder})
-
-    acc_list = ', '.join(a[:8] for a in accounts[:LIMIT])
-    if len(accounts) > LIMIT:
-        acc_list += ', +%d more' % (len(accounts) - LIMIT)
-    lines = ['ACCOUNTS (%d): %s' % (len(accounts), acc_list)]
-
-    # Folders that received exactly the same sessions share one line, so nothing repeats.
-    groups = {}
-    for t, names in by_folder.items():
-        groups.setdefault(frozenset(names), []).append(t)
-    order = sorted(groups, key=lambda g: (-len(g), sorted(groups[g])[0]))
-    lines.append('FOLDERS (%d):' % len(by_folder))
-    shown_folders, visited = 0, 0
-    for g in order:
-        if shown_folders >= LIMIT:
-            break
-        visited += 1
-        fs = sorted(groups[g])[:LIMIT - shown_folders]
-        shown_folders += len(fs)
-        label = ', '.join(short_folder(t) for t in fs)
-        if len(fs) < len(groups[g]):
-            label += ', +%d more' % (len(groups[g]) - len(fs))
-        names = sorted(g, key=lambda n: titles[n].lower())
-        shown = ', '.join('"%s"' % titles[n] for n in names[:LIMIT])
+        titles[e['name']] = clip(e.get('title') or 'untitled session')
+        projects.setdefault(e.get('project') or '(no folder)', set()).add(e['name'])
+        files[e['name']] = files.get(e['name'], 0) + 1
+    order = sorted(projects, key=lambda p: (-len(projects[p]), p.lower()))
+    lines = ['PROJECT FOLDERS (%d):' % len(order)]
+    for p in order[:LIMIT]:
+        names = sorted(projects[p], key=lambda n: (-files[n], titles[n].lower()))
+        lines.append('- %s: %s' % (p, plural(len(names), 'session')))
+        same = {}
+        for n in names:
+            same[titles[n]] = same.get(titles[n], 0) + 1
+        n_dup = {}
+        for n in names[:LIMIT]:
+            t = titles[n]
+            if same[t] > 1:                               # same title twice in this folder: number them
+                n_dup[t] = n_dup.get(t, 0) + 1
+                t = '%s #%d' % (t, n_dup[t])
+            lines.append('  - "%s"' % t)
+            lines.append('    - %s' % plural(files[n], 'file'))
         if len(names) > LIMIT:
-            shown += ', +%d more' % (len(names) - LIMIT)
-        each = ' each' if len(groups[g]) > 1 else ''
-        lines.append('  %s: %s%s: %s' % (label, plural(len(names), 'session'), each, shown))
-    hidden = sum(len(groups[g]) for g in order[visited:])   # groups never reached
-    if hidden:
-        lines.append('  +%d more folders' % hidden)
-
-    sessions = sorted(by_session, key=lambda n: (-by_session[n], titles[n].lower()))
-    lines.append('SESSIONS (%d):' % len(sessions))
-    for n in sessions[:LIMIT]:
-        lines.append('  "%s": %s' % (titles[n], plural(by_session[n], 'file')))
-    if len(sessions) > LIMIT:
-        lines.append('  +%d more sessions' % (len(sessions) - LIMIT))
+            lines.append('  - +%d more sessions' % (len(names) - LIMIT))
+    if len(order) > LIMIT:
+        lines.append('- +%d more project folders' % (len(order) - LIMIT))
     return '\n' + '\n'.join(lines)
 
 
@@ -321,11 +301,12 @@ def build_plan(targets, full_mode, since_ms):
             continue
         win = max(present, key=lambda v: (session_ts(v[4]), v[2].st_mtime_ns))
         title = win[4].get('title') if isinstance(win[4].get('title'), str) else ''
+        project = project_of(win[4])
         for t, p, st, data, _ in versions:
             if data == win[3]:
                 continue
             entries.append({
-                'dest': p, 'target': t, 'name': name, 'title': title,
+                'dest': p, 'target': t, 'name': name, 'title': title, 'project': project,
                 'exp': [st.st_mtime_ns, st.st_size] if st else None,
                 'mtime_ns': win[2].st_mtime_ns,
                 'data': win[3],
@@ -352,7 +333,7 @@ def stage(entries, run_start, backup):
             d = json.loads(f.read())
         if not isinstance(d, dict) or d.get('sessionId') != e['name'][:-5]:
             raise Abort('staged file does not check out: ' + os.path.relpath(e['dest'], ROOT))
-        rec = {k: e[k] for k in ('dest', 'target', 'name', 'title', 'exp')}
+        rec = {k: e[k] for k in ('dest', 'target', 'name', 'title', 'project', 'exp')}
         rec['staged'] = sp
         j['entries'].append(rec)
     fsync_dir(STAGING)
@@ -507,7 +488,8 @@ def cmd_sync(dry):
     full_mode = FULL or last is None or bool(new)
     since = (last - MARGIN_MS) if last else 0
     kind = 'full' if full_mode else 'incremental since %s' % fmt_ms(last)
-    scope = '%s in %s' % (plural(len(targets), 'folder'), plural(len({t.split('/')[0] for t in targets}), 'account'))
+    n_accounts = len({t.split('/')[0] for t in targets})
+    scope = plural(n_accounts, 'account')
 
     entries = build_plan(targets, full_mode, since)
 
@@ -515,7 +497,7 @@ def cmd_sync(dry):
         if not entries:
             print('DRY-RUN: %salready in sync (%s; mode %s)' % (note, scope, kind))
             return
-        print('DRY-RUN: %swould sync %s; mode %s%s' % (note, counts(entries, scope), kind, report(entries)))
+        print('DRY-RUN: %swould sync %s; mode %s%s' % (note, counts(entries, n_accounts), kind, report(entries)))
         return
     if not entries:
         write_atomic(LAST, str(run_start).encode())
@@ -535,7 +517,7 @@ def cmd_sync(dry):
     tail = '' if ok else ' WARNING, final validation: ' + vmsg
     skip = '; %s skipped because the app was writing them (next sync picks them up)' % plural(skipped, 'file') \
         if skipped else ''
-    done('OK: %ssynced %s%s; mode %s%s%s' % (note, counts(good, scope), skip, kind, tail, report(good)),
+    done('OK: %ssynced %s%s; mode %s%s%s' % (note, counts(good, n_accounts), skip, kind, tail, report(good)),
          0 if ok else 1, extra_log='; backup ' + backup)
 
 

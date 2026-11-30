@@ -21,19 +21,18 @@ If the user passed arguments to the skill (for example `--full`, `--dry-run`, `-
 
 Write the reply **in the language the user is writing in**, built only from the script's output. Never mention the backup.
 
-When the output starts with `OK` and lists `ACCOUNTS` / `FOLDERS` / `SESSIONS` (and the same for `DRY-RUN`, phrased as "would sync"):
+When the output starts with `OK` and has a `PROJECT FOLDERS` tree (and the same for `DRY-RUN`, phrased as "would sync"):
 
-1. One opening sentence: how many sessions and files were synced, across how many folders and accounts.
-2. **Accounts synced:** the `ACCOUNTS` list.
-3. **Folders with synced sessions:** one bullet per folder: the folder, how many sessions, and the session titles.
-4. **Sessions:** one bullet per session: the title and how many files (one file per folder that received it).
-5. Keep every `+N more` exactly as the script prints it. The script already caps each list at 10, so do not add or drop items.
-6. If the summary line mentions skipped files, say in one sentence that the app was writing them and the next sync picks them up.
-7. Close with two short lines:
+1. One opening sentence with the account count, for example "Sync done: a total of 3 accounts received it." Never show account, organization or session ids.
+2. Then the tree, keeping the script's parent/child nesting as nested bullets:
+   - the project folder (for example `~/Projects`) and how many sessions in it were synced;
+     - each synced session, by its title;
+       - how many files were updated for it.
+3. Keep every `+N more` exactly as the script prints it. The script already caps each list at 10, so do not add or drop items. A `#2` after a title tells apart sessions that share that title: keep it.
+4. If the summary line mentions skipped files, say in one sentence that the app was writing them and the next sync picks them up.
+5. Close with two short lines:
    - if the sessions do not show up in the sidebar, quit the app (Cmd+Q) and open it again;
    - if they want more details about this sync, they can just ask.
-
-Folders print as `<account>/<org>`, the first 8 characters of each id. Show them as they are. One `FOLDERS` line can name several folders that received exactly the same sessions (`N sessions each`): keep them together in one bullet. A short id in parentheses after a title tells apart sessions that share that title: keep it.
 
 When the output is `OK: ... already in sync`, reply with one sentence saying everything was already in sync. `STATUS:` lines are relayed in one sentence.
 
