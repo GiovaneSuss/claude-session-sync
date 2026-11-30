@@ -12,7 +12,7 @@ Vem como o plugin `session-sync` do Claude Code, com a skill `/sync-sessions`.
 ## Instalação
 
 ```bash
-claude plugin marketplace add ~/tools/claude-session-sync
+claude plugin marketplace add GiovaneSuss/claude-session-sync
 ```
 
 ```bash
@@ -21,7 +21,9 @@ claude plugin install session-sync@session-sync
 
 Depois, numa sessão: `/sync-sessions`.
 
-Também dá para rodar os scripts direto:
+Para desenvolver, use um clone local no lugar do repositório: `claude plugin marketplace add <pasta do clone>`.
+
+Também dá para rodar os scripts direto, de dentro do clone:
 
 ```bash
 bash skills/sync-sessions/sync.sh --dry-run
