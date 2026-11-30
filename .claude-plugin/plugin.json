@@ -1,0 +1,6 @@
+{
+  "name": "session-sync",
+  "description": "Keep the Claude desktop Code-tab session list identical across every account logged in on this Mac.",
+  "author": { "name": "GiovaneSuss" },
+  "repository": "https://github.com/GiovaneSuss/claude-session-sync"
+}
